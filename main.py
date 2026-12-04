@@ -88,26 +88,30 @@ def _theil_sen(dv):
 
 def _week_features(games):
     """Snapshot-level signals: platform drift, median growth, share growing."""
-    elig = [g for g in games if g.get("visits", 0) < 25000]
+    elig = [g for g in games if (g.get("visits") or 0) < 25000]
     # Platform drift needs full 14-day series on established games;
     # short example snapshots (7 days) carry no drift signal -> 0.
     est = [g for g in games
-           if g.get("visits", 0) >= 25000 and len(g.get("daily_visits", [])) >= 14]
+           if (g.get("visits") or 0) >= 25000 and len(g.get("daily_visits") or []) >= 14]
     if est:
         d1 = sum(sum(g["daily_visits"][:7]) for g in est)
         d2 = sum(sum(g["daily_visits"][7:]) for g in est)
         drift = math.log((d2 + 1.0) / (d1 + 1.0))
     else:
         drift = 0.0
-    slopes = [_ols_slope(g.get("daily_visits", [])) for g in elig]
+    slopes = [_ols_slope(g.get("daily_visits") or []) for g in elig]
     med_slope = _median(slopes)
     frac_grow = (sum(1 for s in slopes if s > 0.1) / len(slopes)) if slopes else 0.0
     return drift, med_slope, frac_grow
 
 
 def _features(game, wf):
-    dv = list(game.get("daily_visits", []))
+    dv = list(game.get("daily_visits") or [])
     n = len(dv)
+    if n == 0:
+        # No history at all: no signal. Return neutral features; the
+        # caller skips such games, but never crash on them.
+        return [0.0] * 21
     level3 = _mean(dv[-3:]) if n >= 3 else _mean(dv)
     level7 = _mean(dv[-7:]) if n >= 7 else _mean(dv)
     slope = _ols_slope(dv)
@@ -119,7 +123,7 @@ def _features(game, wf):
     spike = (max(dv) / med) if med > 0 else 1.0
     mono = sum(1 for a, b in zip(dv, dv[1:]) if b > a) / max(1, n - 1)
     nz = sum(1 for v in dv if v > 0)
-    visits = game.get("visits", 0)
+    visits = game.get("visits") or 0
     mom = math.log((_mean(dv[-3:]) + 1.0) / (_mean(dv[-7:-3]) + 1.0)) if n >= 7 else 0.0
     recent_share = sum(dv) / max(visits, 1)
     first_nz = next((i for i, v in enumerate(dv) if v > 0), n)
@@ -132,9 +136,9 @@ def _features(game, wf):
         rg,
         mom,
         math.log1p(visits),
-        game.get("favorites", 0) / max(visits, 1),
-        game.get("avg_session_min", 0.0) / 20.0,
-        math.log(max(game.get("days_since_release", 1), 1)),
+        (game.get("favorites") or 0) / max(visits, 1),
+        (game.get("avg_session_min") or 0.0) / 20.0,
+        math.log(max(game.get("days_since_release") or 1, 1)),
         math.log1p(spike),
         mono,
         nz / 14.0,
@@ -174,10 +178,17 @@ def rank(snapshot):
     games = snapshot.get("games", [])
     wf = _week_features(games)
     probs = []
+    seen_ids = set()
     for game in games:
-        if game.get("visits", 0) >= 25000:
+        if (game.get("visits") or 0) >= 25000:
             continue
-        probs.append((_probability(game, wf), game["id"]))
+        gid = game.get("id")
+        if not gid or gid in seen_ids:
+            continue  # missing id or duplicate id: never emit twice
+        if not game.get("daily_visits"):
+            continue  # no history: no signal, skip rather than guess
+        seen_ids.add(gid)
+        probs.append((_probability(game, wf), gid))
     probs.sort(key=lambda t: (-t[0], t[1]))
     if not probs or probs[0][0] < GATE:
         return []
