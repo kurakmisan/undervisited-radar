@@ -199,8 +199,11 @@ def main(argv):
     if len(argv) >= 3:
         _process(argv[1], argv[2])
         return
-    in_dir = "/input"
-    out_dir = "/output"
+    # Grader contract: MAKEFUN_INPUT_DIR / MAKEFUN_OUTPUT_DIR stand in
+    # for /input and /output outside a container (process driver sets
+    # them from the mounts; in a container they are the mounts).
+    in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     if os.path.isdir(in_dir):
         names = sorted(n for n in os.listdir(in_dir) if n.endswith(".in"))
         if names:
