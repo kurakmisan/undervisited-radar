@@ -41,11 +41,15 @@ is below 0.20 — the correct answer on a week where nothing broke out.
 | p10–p12 | nothing broke out | 1.000 | 0.4 | pass |
 
 Dev total 76/100 in-sample. Honest out-of-sample estimate
-(leave-one-snapshot-out): 64/96 practice points, mean score 0.507.
-Quiet weeks are the weak spot: only 2–3 breakouts hide among ~200
-eligible games, and a few games are flat at the snapshot and start
-rising only afterwards, which nothing in the snapshot shows. Runtime
-~60 ms per case (cap 2 s); output is byte-identical across runs.
+(leave-one-snapshot-out on the 12 practice snapshots, with the shipped
+selection rule: gate 0.20 + expected-DCG list length): 64/96 practice
+points, mean score 0.507. The drift feature is computed only from
+established games with full 14-day series; that guard only affects
+short snapshots like ex1, which were not part of LOSO. Quiet weeks are
+the weak spot: only 2–3 breakouts hide among ~200 eligible games, and
+a few games are flat at the snapshot and start rising only afterwards,
+which nothing in the snapshot shows. Runtime ~60 ms per case (cap 2 s);
+output is byte-identical across runs.
 
 ## Run it
 
